@@ -1,1 +1,117 @@
-module.exports = {};
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const pool = require('../db');
+const { hashToken } = require('../middleware/auth');
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^[0-9+]{8,20}$/;
+
+const COOKIE_OPTS = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  maxAge: 86400000,
+};
+
+async function register(req, res) {
+  let { name, email, password, role, phone, address } = req.body;
+
+  name = (name || '').trim();
+  if (!name || name.length > 100) return res.status(400).json({ error: 'Invalid name' });
+
+  email = (email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 255) return res.status(400).json({ error: 'Invalid email' });
+
+  if (!password || password.length < 8 || password.length > 72)
+    return res.status(400).json({ error: 'Invalid password' });
+
+  if (role !== 'renter' && role !== 'rentee')
+    return res.status(400).json({ error: 'Invalid role' });
+
+  if (phone) {
+    if (!PHONE_RE.test(phone)) return res.status(400).json({ error: 'Invalid phone' });
+  }
+  if (address && address.length > 255) return res.status(400).json({ error: 'Invalid address' });
+
+  const hash = await bcrypt.hash(password, 10);
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [userResult] = await conn.query(
+      'INSERT INTO `User` (userName, userEmail) VALUES (?, ?)',
+      [name, email]
+    );
+    const userID = userResult.insertId;
+    await conn.query(
+      'INSERT INTO Account (userID, providerID, password) VALUES (?, ?, ?)',
+      [userID, 'credential', hash]
+    );
+    if (role === 'renter') {
+      await conn.query(
+        'INSERT INTO Renter (userID, renterName, renterEmail, renterPhone, renterAddress) VALUES (?, ?, ?, ?, ?)',
+        [userID, name, email, phone || null, address || null]
+      );
+    } else {
+      await conn.query(
+        'INSERT INTO Rentee (userID, renteeName, renteeEmail, renteePhone, renteeAddress) VALUES (?, ?, ?, ?, ?)',
+        [userID, name, email, phone || null, address || null]
+      );
+    }
+    await conn.commit();
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+async function login(req, res) {
+  let { email, password } = req.body;
+  email = (email || '').trim().toLowerCase();
+
+  const [users] = await pool.query(
+    "SELECT u.userID, u.userName, a.password FROM `User` u JOIN Account a ON a.userID=u.userID AND a.providerID='credential' WHERE u.userEmail=?",
+    [email]
+  );
+  if (users.length === 0) return res.status(401).json({ error: 'Invalid email or password' });
+
+  const user = users[0];
+  const ok = await bcrypt.compare(password || '', user.password);
+  if (!ok) return res.status(401).json({ error: 'Invalid email or password' });
+
+  const [roles] = await pool.query(
+    "SELECT 'admin' AS role, adminID AS profileID FROM Admin WHERE userID=? UNION ALL SELECT 'renter', renterID FROM Renter WHERE userID=? UNION ALL SELECT 'rentee', renteeID FROM Rentee WHERE userID=?",
+    [user.userID, user.userID, user.userID]
+  );
+  if (roles.length === 0) return res.status(403).json({ error: 'No role assigned' });
+
+  const { role, profileID } = roles[0];
+  const payload = { userID: user.userID, userName: user.userName, role, profileID };
+  const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1d' });
+
+  await pool.query(
+    'INSERT INTO Session (userID, token, sessionExpiresAt, ipAddress, userAgent) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 DAY), ?, ?)',
+    [user.userID, hashToken(token), req.ip, (req.get('user-agent') || '').slice(0, 255)]
+  );
+
+  res.cookie('token', token, COOKIE_OPTS);
+  res.json({ userID: user.userID, userName: user.userName, role, profileID });
+}
+
+async function logout(req, res) {
+  const token = req.cookies.token;
+  if (token) {
+    await pool.query('DELETE FROM Session WHERE token=?', [hashToken(token)]);
+  }
+  res.clearCookie('token', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+  res.json({ ok: true });
+}
+
+async function me(req, res) {
+  res.json(req.user);
+}
+
+module.exports = { register, login, logout, me };
