@@ -22,16 +22,21 @@ async function uploadDocument(req, res) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     const renteeID = req.user.profileID;
-    const [result] = await pool.query(
-      'INSERT INTO `Document` (documentType, fileURL, renteeID) VALUES (?, ?, ?)',
-      [documentType, fileURL, renteeID]
-    );
-    // Move status to Pending once they start uploading
-    await pool.query(
-      "UPDATE `Rentee` SET renteeVerificationStatus='Pending' WHERE renteeID=? AND renteeVerificationStatus='Unverified'",
-      [renteeID]
-    );
-    return res.status(201).json({ documentID: result.insertId, fileURL });
+    try {
+      const [result] = await pool.query(
+        'INSERT INTO `Document` (documentType, fileURL, renteeID) VALUES (?, ?, ?)',
+        [documentType, fileURL, renteeID]
+      );
+      // Move status to Pending once they start uploading
+      await pool.query(
+        "UPDATE `Rentee` SET renteeVerificationStatus='Pending' WHERE renteeID=? AND renteeVerificationStatus='Unverified'",
+        [renteeID]
+      );
+      return res.status(201).json({ documentID: result.insertId, fileURL });
+    } catch (err) {
+      cleanupFile(req);
+      return res.status(500).json({ error: 'Server error' });
+    }
   }
 
   if (RENTER_TYPES.has(documentType)) {
@@ -43,19 +48,24 @@ async function uploadDocument(req, res) {
       cleanupFile(req);
       return res.status(400).json({ error: 'vehicleVIN required' });
     }
-    const [rows] = await pool.query(
-      'SELECT 1 FROM `Vehicle` WHERE vehicleVIN=? AND renterID=?',
-      [vehicleVIN, req.user.profileID]
-    );
-    if (rows.length === 0) {
+    try {
+      const [rows] = await pool.query(
+        'SELECT 1 FROM `Vehicle` WHERE vehicleVIN=? AND renterID=?',
+        [vehicleVIN, req.user.profileID]
+      );
+      if (rows.length === 0) {
+        cleanupFile(req);
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+      const [result] = await pool.query(
+        'INSERT INTO `Document` (documentType, fileURL, vehicleVIN) VALUES (?, ?, ?)',
+        [documentType, fileURL, vehicleVIN]
+      );
+      return res.status(201).json({ documentID: result.insertId, fileURL });
+    } catch (err) {
       cleanupFile(req);
-      return res.status(403).json({ error: 'Forbidden' });
+      return res.status(500).json({ error: 'Server error' });
     }
-    const [result] = await pool.query(
-      'INSERT INTO `Document` (documentType, fileURL, vehicleVIN) VALUES (?, ?, ?)',
-      [documentType, fileURL, vehicleVIN]
-    );
-    return res.status(201).json({ documentID: result.insertId, fileURL });
   }
 
   cleanupFile(req);
@@ -87,8 +97,8 @@ async function getMyDocuments(req, res) {
 async function listPendingDocuments(_req, res) {
   const [rows] = await pool.query(
     `SELECT d.*,
-            r.renteeFirstName, r.renteeLastName,
-            v.vehicleMake, v.vehicleModel, v.vehiclePlate
+            r.renteeName,
+            v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber
      FROM \`Document\` d
      LEFT JOIN \`Rentee\` r ON d.renteeID = r.renteeID
      LEFT JOIN \`Vehicle\` v ON d.vehicleVIN = v.vehicleVIN
