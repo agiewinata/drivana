@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
+const { verifyToken, requireAdmin } = require('../middleware/auth');
+const payment = require('../controllers/payment.controller');
 
-// Payment routes will be added in a later task
+router.get('/',           verifyToken, requireAdmin, payment.list);
+router.patch('/:id/release', verifyToken, requireAdmin, payment.release);
 
 module.exports = router;
