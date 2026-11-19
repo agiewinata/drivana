@@ -1,6 +1,15 @@
 const express = require('express');
 const router = express.Router();
+const { verifyToken, requireRole, requireAdmin } = require('../middleware/auth');
+const v = require('../controllers/vehicle.controller');
 
-// Vehicle routes will be added in a later task
+// Static paths before /:vin to avoid shadowing
+router.get('/mine', verifyToken, requireRole('renter'), v.listMine);
+router.get('/pending', verifyToken, requireAdmin, v.listPending);
+router.get('/', v.listApproved);
+router.get('/:vin', v.getOne);
+router.get('/:vin/booked-dates', v.getBookedDates);
+router.post('/', verifyToken, requireRole('renter'), v.createVehicle);
+router.patch('/:vin/status', verifyToken, requireAdmin, v.updateStatus);
 
 module.exports = router;
