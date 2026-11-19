@@ -34,7 +34,7 @@ async function list(req, res) {
     SELECT b.bookingID, b.vehicleVIN, b.renteeID, b.approvedByAdminID,
            b.bookingStatus, b.bookingStartDate, b.bookingEndDate,
            b.bookingTotalPrice, b.bookingCreatedAt,
-           v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber AS vehiclePlate,
+           v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber,
            r.renteeName, r.renteeVerificationStatus,
            p.paymentID, p.paymentStatus
     FROM \`Booking\` b

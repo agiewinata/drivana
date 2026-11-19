@@ -108,13 +108,13 @@ async function getMyDocuments(req, res) {
   let rows;
   if (role === 'rentee') {
     [rows] = await pool.query(
-      'SELECT * FROM `Document` WHERE renteeID=? ORDER BY createdAt ASC',
+      'SELECT * FROM `Document` WHERE renteeID=? ORDER BY documentCreatedAt ASC',
       [profileID]
     );
   } else {
     // renter
     [rows] = await pool.query(
-      'SELECT * FROM `Document` WHERE vehicleVIN IN (SELECT vehicleVIN FROM `Vehicle` WHERE renterID=?) ORDER BY createdAt ASC',
+      'SELECT d.*, v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber FROM `Document` d LEFT JOIN `Vehicle` v ON d.vehicleVIN = v.vehicleVIN WHERE d.vehicleVIN IN (SELECT vehicleVIN FROM `Vehicle` WHERE renterID=?) ORDER BY d.documentCreatedAt ASC',
       [profileID]
     );
   }
@@ -131,7 +131,7 @@ async function listPendingDocuments(_req, res) {
      LEFT JOIN \`Rentee\` r ON d.renteeID = r.renteeID
      LEFT JOIN \`Vehicle\` v ON d.vehicleVIN = v.vehicleVIN
      WHERE d.documentVerificationStatus = 'Pending'
-     ORDER BY d.createdAt ASC`
+     ORDER BY d.documentCreatedAt ASC`
   );
   return res.json(rows);
 }
