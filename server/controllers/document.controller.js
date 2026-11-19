@@ -22,21 +22,31 @@ async function uploadDocument(req, res) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     const renteeID = req.user.profileID;
+    let conn;
+    let insertResult;
     try {
-      const [result] = await pool.query(
+      conn = await pool.getConnection();
+      await conn.beginTransaction();
+      const [result] = await conn.query(
         'INSERT INTO `Document` (documentType, fileURL, renteeID) VALUES (?, ?, ?)',
         [documentType, fileURL, renteeID]
       );
       // Move status to Pending once they start uploading
-      await pool.query(
+      await conn.query(
         "UPDATE `Rentee` SET renteeVerificationStatus='Pending' WHERE renteeID=? AND renteeVerificationStatus='Unverified'",
         [renteeID]
       );
-      return res.status(201).json({ documentID: result.insertId, fileURL });
+      await conn.commit();
+      insertResult = result;
     } catch (err) {
+      if (conn) await conn.rollback();
+      console.error(err);
       cleanupFile(req);
       return res.status(500).json({ error: 'Server error' });
+    } finally {
+      if (conn) conn.release();
     }
+    return res.status(201).json({ documentID: insertResult.insertId, fileURL });
   }
 
   if (RENTER_TYPES.has(documentType)) {
@@ -48,24 +58,42 @@ async function uploadDocument(req, res) {
       cleanupFile(req);
       return res.status(400).json({ error: 'vehicleVIN required' });
     }
+    // Ownership check before acquiring a connection — avoids holding a connection during the check
+    let ownerRows;
     try {
-      const [rows] = await pool.query(
+      [ownerRows] = await pool.query(
         'SELECT 1 FROM `Vehicle` WHERE vehicleVIN=? AND renterID=?',
         [vehicleVIN, req.user.profileID]
       );
-      if (rows.length === 0) {
-        cleanupFile(req);
-        return res.status(403).json({ error: 'Forbidden' });
-      }
-      const [result] = await pool.query(
-        'INSERT INTO `Document` (documentType, fileURL, vehicleVIN) VALUES (?, ?, ?)',
-        [documentType, fileURL, vehicleVIN]
-      );
-      return res.status(201).json({ documentID: result.insertId, fileURL });
     } catch (err) {
+      console.error(err);
       cleanupFile(req);
       return res.status(500).json({ error: 'Server error' });
     }
+    if (ownerRows.length === 0) {
+      cleanupFile(req);
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    let conn;
+    let insertResult;
+    try {
+      conn = await pool.getConnection();
+      await conn.beginTransaction();
+      const [result] = await conn.query(
+        'INSERT INTO `Document` (documentType, fileURL, vehicleVIN) VALUES (?, ?, ?)',
+        [documentType, fileURL, vehicleVIN]
+      );
+      await conn.commit();
+      insertResult = result;
+    } catch (err) {
+      if (conn) await conn.rollback();
+      console.error(err);
+      cleanupFile(req);
+      return res.status(500).json({ error: 'Server error' });
+    } finally {
+      if (conn) conn.release();
+    }
+    return res.status(201).json({ documentID: insertResult.insertId, fileURL });
   }
 
   cleanupFile(req);
