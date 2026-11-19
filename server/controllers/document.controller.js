@@ -39,7 +39,7 @@ async function uploadDocument(req, res) {
       await conn.commit();
       insertResult = result;
     } catch (err) {
-      if (conn) await conn.rollback();
+      if (conn) await conn.rollback().catch(() => {});
       console.error(err);
       cleanupFile(req);
       return res.status(500).json({ error: 'Server error' });
@@ -86,7 +86,7 @@ async function uploadDocument(req, res) {
       await conn.commit();
       insertResult = result;
     } catch (err) {
-      if (conn) await conn.rollback();
+      if (conn) await conn.rollback().catch(() => {});
       console.error(err);
       cleanupFile(req);
       return res.status(500).json({ error: 'Server error' });
