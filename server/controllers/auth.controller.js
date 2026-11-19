@@ -76,11 +76,11 @@ async function login(req, res) {
     "SELECT u.userID, u.userName, a.password FROM `User` u JOIN Account a ON a.userID=u.userID AND a.providerID='credential' WHERE u.userEmail=?",
     [email]
   );
-  if (users.length === 0) return res.status(401).json({ error: 'Invalid email or password' });
-
-  const user = users[0];
-  const ok = await bcrypt.compare(password || '', user.password);
-  if (!ok) return res.status(401).json({ error: 'Invalid email or password' });
+  // Always run bcrypt to prevent timing oracle (registered vs unknown email)
+  const DUMMY = '$2a$10$abcdefghijklmnopqrstuuABC123defghijklmnopqrstuvwxyz01234';
+  const user = users[0] || null;
+  const ok = await bcrypt.compare(password || '', user ? user.password : DUMMY);
+  if (!user || !ok) return res.status(401).json({ error: 'Invalid email or password' });
 
   const [roles] = await pool.query(
     "SELECT 'admin' AS role, adminID AS profileID FROM Admin WHERE userID=? UNION ALL SELECT 'renter', renterID FROM Renter WHERE userID=? UNION ALL SELECT 'rentee', renteeID FROM Rentee WHERE userID=?",

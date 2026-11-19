@@ -17,10 +17,15 @@ async function verifyToken(req, res, next) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const [rows] = await pool.query(
-    'SELECT 1 FROM Session WHERE token=? AND sessionExpiresAt>NOW()',
-    [hashToken(token)]
-  );
+  let rows;
+  try {
+    [rows] = await pool.query(
+      'SELECT 1 FROM Session WHERE token=? AND sessionExpiresAt>NOW()',
+      [hashToken(token)]
+    );
+  } catch {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
   if (rows.length === 0) return res.status(401).json({ error: 'Unauthorized' });
 
   req.user = {
@@ -34,6 +39,7 @@ async function verifyToken(req, res, next) {
 
 function requireRole(...roles) {
   return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
