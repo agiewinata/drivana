@@ -32,7 +32,9 @@ async function verifyToken(req, res, next) {
     userID: payload.userID,
     userName: payload.userName,
     role: payload.role,
-    profileID: payload.profileID,
+    adminID: payload.adminID,
+    renterID: payload.renterID,
+    renteeID: payload.renteeID,
   };
   next();
 }
@@ -40,7 +42,10 @@ async function verifyToken(req, res, next) {
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-    if (!roles.includes(req.user.role)) {
+    if (
+      !roles.includes(req.user.role) &&
+      !(req.user.role === 'both' && (roles.includes('renter') || roles.includes('rentee')))
+    ) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     next();
@@ -49,4 +54,19 @@ function requireRole(...roles) {
 
 const requireAdmin = requireRole('admin');
 
-module.exports = { verifyToken, requireRole, requireAdmin, hashToken };
+async function hasVerifiedId(user) {
+  const [rows] = await pool.query(
+    "SELECT 1 FROM `Document` WHERE (renteeID=? OR renterID=?) AND documentType IN ('KTP','SIM') AND documentVerificationStatus='Verified' LIMIT 1",
+    [user.renteeID, user.renterID]
+  );
+  return rows.length > 0;
+}
+
+async function requireVerifiedId(req, res, next) {
+  if (!(await hasVerifiedId(req.user))) {
+    return res.status(403).json({ error: 'Upload an identity document (KTP or SIM) and wait for verification first' });
+  }
+  next();
+}
+
+module.exports = { verifyToken, requireRole, requireAdmin, hashToken, hasVerifiedId, requireVerifiedId };

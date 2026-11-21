@@ -31,6 +31,7 @@ app.use('/api/vehicles', require('./routes/vehicle.routes'));
 app.use('/api/bookings', require('./routes/booking.routes'));
 app.use('/api/documents', require('./routes/document.routes'));
 app.use('/api/payments', require('./routes/payment.routes'));
+app.use('/api', require('./routes/message.routes'));
 
 // 404 handler
 app.use((req, res) => {

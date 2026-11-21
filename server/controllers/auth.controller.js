@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
-const { hashToken } = require('../middleware/auth');
+const { hashToken, hasVerifiedId } = require('../middleware/auth');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9+]{8,20}$/;
@@ -25,7 +25,7 @@ async function register(req, res) {
   if (!password || password.length < 8 || password.length > 72)
     return res.status(400).json({ error: 'Invalid password' });
 
-  if (role !== 'renter' && role !== 'rentee')
+  if (!['renter', 'rentee', 'both'].includes(role))
     return res.status(400).json({ error: 'Invalid role' });
 
   if (phone) {
@@ -47,12 +47,13 @@ async function register(req, res) {
       'INSERT INTO Account (userID, providerID, password) VALUES (?, ?, ?)',
       [userID, 'credential', hash]
     );
-    if (role === 'renter') {
+    if (role !== 'rentee') {
       await conn.query(
         'INSERT INTO Renter (userID, renterName, renterEmail, renterPhone, renterAddress) VALUES (?, ?, ?, ?, ?)',
         [userID, name, email, phone || null, address || null]
       );
-    } else {
+    }
+    if (role !== 'renter') {
       await conn.query(
         'INSERT INTO Rentee (userID, renteeName, renteeEmail, renteePhone, renteeAddress) VALUES (?, ?, ?, ?, ?)',
         [userID, name, email, phone || null, address || null]
@@ -82,14 +83,22 @@ async function login(req, res) {
   const ok = await bcrypt.compare(password || '', user ? user.password : DUMMY);
   if (!user || !ok) return res.status(401).json({ error: 'Invalid email or password' });
 
-  const [roles] = await pool.query(
-    "SELECT 'admin' AS role, adminID AS profileID FROM Admin WHERE userID=? UNION ALL SELECT 'renter', renterID FROM Renter WHERE userID=? UNION ALL SELECT 'rentee', renteeID FROM Rentee WHERE userID=?",
+  const [rows] = await pool.query(
+    'SELECT (SELECT adminID FROM Admin WHERE userID=?) AS adminID, (SELECT renterID FROM Renter WHERE userID=?) AS renterID, (SELECT renteeID FROM Rentee WHERE userID=?) AS renteeID',
     [user.userID, user.userID, user.userID]
   );
-  if (roles.length === 0) return res.status(403).json({ error: 'No role assigned' });
+  const { adminID, renterID, renteeID } = rows[0];
+  const role = adminID ? 'admin' : (renterID && renteeID) ? 'both' : renterID ? 'renter' : renteeID ? 'rentee' : null;
+  if (!role) return res.status(403).json({ error: 'No role assigned' });
 
-  const { role, profileID } = roles[0];
-  const payload = { userID: user.userID, userName: user.userName, role, profileID };
+  const payload = {
+    userID: user.userID,
+    userName: user.userName,
+    role,
+    adminID: adminID || null,
+    renterID: renterID || null,
+    renteeID: renteeID || null,
+  };
   const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1d' });
 
   await pool.query(
@@ -98,7 +107,7 @@ async function login(req, res) {
   );
 
   res.cookie('token', token, COOKIE_OPTS);
-  res.json({ userID: user.userID, userName: user.userName, role, profileID });
+  res.json({ ...payload, idVerified: await hasVerifiedId(payload) });
 }
 
 async function logout(req, res) {
@@ -111,7 +120,7 @@ async function logout(req, res) {
 }
 
 async function me(req, res) {
-  res.json(req.user);
+  res.json({ ...req.user, idVerified: await hasVerifiedId(req.user) });
 }
 
 module.exports = { register, login, logout, me };

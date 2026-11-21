@@ -2,7 +2,7 @@ const pool = require('../db');
 
 async function pay(req, res) {
   const bookingID = req.params.id;
-  const renteeID = req.user.profileID;
+  const renteeID = req.user.renteeID;
 
   const conn = await pool.getConnection();
   try {

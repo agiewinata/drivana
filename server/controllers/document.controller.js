@@ -17,25 +17,27 @@ async function uploadDocument(req, res) {
   const fileURL = '/uploads/' + req.file.filename;
 
   if (RENTEE_TYPES.has(documentType)) {
-    if (req.user.role !== 'rentee') {
+    // Any user with at least one profile can upload identity docs
+    if (!req.user.renteeID && !req.user.renterID) {
       cleanupFile(req);
       return res.status(403).json({ error: 'Forbidden' });
     }
-    const renteeID = req.user.profileID;
     let conn;
     let insertResult;
     try {
       conn = await pool.getConnection();
       await conn.beginTransaction();
       const [result] = await conn.query(
-        'INSERT INTO `Document` (documentType, fileURL, renteeID) VALUES (?, ?, ?)',
-        [documentType, fileURL, renteeID]
+        'INSERT INTO `Document` (documentType, fileURL, renteeID, renterID) VALUES (?, ?, ?, ?)',
+        [documentType, fileURL, req.user.renteeID || null, req.user.renterID || null]
       );
-      // Move status to Pending once they start uploading
-      await conn.query(
-        "UPDATE `Rentee` SET renteeVerificationStatus='Pending' WHERE renteeID=? AND renteeVerificationStatus='Unverified'",
-        [renteeID]
-      );
+      // Move status to Pending once they start uploading (rentees only)
+      if (req.user.renteeID) {
+        await conn.query(
+          "UPDATE `Rentee` SET renteeVerificationStatus='Pending' WHERE renteeID=? AND renteeVerificationStatus='Unverified'",
+          [req.user.renteeID]
+        );
+      }
       await conn.commit();
       insertResult = result;
     } catch (err) {
@@ -50,7 +52,7 @@ async function uploadDocument(req, res) {
   }
 
   if (RENTER_TYPES.has(documentType)) {
-    if (req.user.role !== 'renter') {
+    if (!req.user.renterID) {
       cleanupFile(req);
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -63,7 +65,7 @@ async function uploadDocument(req, res) {
     try {
       [ownerRows] = await pool.query(
         'SELECT 1 FROM `Vehicle` WHERE vehicleVIN=? AND renterID=?',
-        [vehicleVIN, req.user.profileID]
+        [vehicleVIN, req.user.renterID]
       );
     } catch (err) {
       console.error(err);
@@ -102,22 +104,13 @@ async function uploadDocument(req, res) {
 
 // GET /api/documents/mine
 async function getMyDocuments(req, res) {
-  const { role, profileID } = req.user;
-  if (role === 'admin') return res.status(403).json({ error: 'Forbidden' });
-
-  let rows;
-  if (role === 'rentee') {
-    [rows] = await pool.query(
-      'SELECT * FROM `Document` WHERE renteeID=? ORDER BY documentCreatedAt ASC',
-      [profileID]
-    );
-  } else {
-    // renter
-    [rows] = await pool.query(
-      'SELECT d.*, v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber FROM `Document` d LEFT JOIN `Vehicle` v ON d.vehicleVIN = v.vehicleVIN WHERE d.vehicleVIN IN (SELECT vehicleVIN FROM `Vehicle` WHERE renterID=?) ORDER BY d.documentCreatedAt ASC',
-      [profileID]
-    );
-  }
+  const [rows] = await pool.query(
+    `SELECT d.*, v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber
+     FROM \`Document\` d LEFT JOIN \`Vehicle\` v ON v.vehicleVIN = d.vehicleVIN
+     WHERE d.renteeID=? OR d.renterID=? OR v.renterID=?
+     ORDER BY d.documentCreatedAt ASC`,
+    [req.user.renteeID, req.user.renterID, req.user.renterID]
+  );
   return res.json(rows);
 }
 
@@ -126,9 +119,11 @@ async function listPendingDocuments(_req, res) {
   const [rows] = await pool.query(
     `SELECT d.*,
             r.renteeName,
+            rr.renterName AS renterName,
             v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber
      FROM \`Document\` d
      LEFT JOIN \`Rentee\` r ON d.renteeID = r.renteeID
+     LEFT JOIN \`Renter\` rr ON d.renterID = rr.renterID
      LEFT JOIN \`Vehicle\` v ON d.vehicleVIN = v.vehicleVIN
      WHERE d.documentVerificationStatus = 'Pending'
      ORDER BY d.documentCreatedAt ASC`
@@ -144,7 +139,7 @@ async function verifyDocument(req, res) {
   }
 
   const docID = req.params.id;
-  const adminID = req.user.profileID;
+  const adminID = req.user.adminID;
 
   const [result] = await pool.query(
     "UPDATE `Document` SET documentVerificationStatus=?, verifiedByAdminID=?, verifiedAt=NOW() WHERE documentID=?",

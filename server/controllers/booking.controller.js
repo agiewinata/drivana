@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { hasVerifiedId } = require('../middleware/auth');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -10,23 +11,20 @@ function isRealDate(s) {
 const OVERLAP_SQL =
   "SELECT bookingID FROM `Booking` WHERE vehicleVIN=? AND bookingStatus IN ('Confirmed','Approved','Active') AND bookingStartDate<=? AND bookingEndDate>=?";
 
-// Allowed lifecycle transitions per role
+// Allowed lifecycle transitions per side
 const TRANSITIONS = {
-  admin:  { Pending: ['Approved', 'Declined'], Confirmed: ['Active'], Active: ['Completed'] },
+  renter: { Pending: ['Approved', 'Declined'], Confirmed: ['Active'], Active: ['Completed'] },
   rentee: { Pending: ['Cancelled'], Approved: ['Cancelled'] },
 };
 
 async function list(req, res) {
-  const { role, profileID } = req.user;
+  const { role, renteeID, renterID } = req.user;
   let where = '';
   const params = [];
 
-  if (role === 'rentee') {
-    where = 'WHERE b.renteeID=?';
-    params.push(profileID);
-  } else if (role === 'renter') {
-    where = 'WHERE v.renterID=?';
-    params.push(profileID);
+  if (role !== 'admin') {
+    where = 'WHERE b.renteeID=? OR v.renterID=?';
+    params.push(renteeID, renterID);
   }
   // admin: no filter
 
@@ -34,7 +32,7 @@ async function list(req, res) {
     SELECT b.bookingID, b.vehicleVIN, b.renteeID, b.approvedByAdminID,
            b.bookingStatus, b.bookingStartDate, b.bookingEndDate,
            b.bookingTotalPrice, b.bookingCreatedAt,
-           v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber,
+           v.vehicleMake, v.vehicleModel, v.vehiclePlateNumber, v.renterID,
            r.renteeName, r.renteeVerificationStatus,
            p.paymentID, p.paymentStatus
     FROM \`Booking\` b
@@ -62,14 +60,14 @@ async function create(req, res) {
   if (endDate < startDate)
     return res.status(400).json({ error: 'endDate must be >= startDate' });
 
-  const renteeID = req.user.profileID;
+  const renteeID = req.user.renteeID;
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
 
     // Lock vehicle row to serialise concurrent bookings
     const [vehicles] = await conn.query(
-      'SELECT vehiclePricePerDay, vehicleStatus FROM `Vehicle` WHERE vehicleVIN=? FOR UPDATE',
+      'SELECT vehiclePricePerDay, vehicleStatus, renterID FROM `Vehicle` WHERE vehicleVIN=? FOR UPDATE',
       [vehicleVIN]
     );
     if (vehicles.length === 0) {
@@ -79,6 +77,10 @@ async function create(req, res) {
     if (vehicles[0].vehicleStatus !== 'Approved') {
       await conn.rollback();
       return res.status(409).json({ error: 'Vehicle not available' });
+    }
+    if (vehicles[0].renterID === req.user.renterID) {
+      await conn.rollback();
+      return res.status(403).json({ error: 'You cannot book your own car' });
     }
 
     // No-overlap check
@@ -110,7 +112,7 @@ async function create(req, res) {
 async function updateStatus(req, res) {
   const bookingID = req.params.id;
   const { status: newStatus } = req.body;
-  const { role, profileID } = req.user;
+  const { renteeID, renterID } = req.user;
 
   if (!newStatus) return res.status(400).json({ error: 'status required' });
 
@@ -119,7 +121,7 @@ async function updateStatus(req, res) {
     await conn.beginTransaction();
 
     const [bookings] = await conn.query(
-      'SELECT bookingID, vehicleVIN, renteeID, bookingStatus, bookingStartDate, bookingEndDate FROM `Booking` WHERE bookingID=? FOR UPDATE',
+      'SELECT b.bookingID, b.vehicleVIN, b.renteeID, b.bookingStatus, b.bookingStartDate, b.bookingEndDate, v.renterID FROM `Booking` b JOIN `Vehicle` v ON v.vehicleVIN=b.vehicleVIN WHERE b.bookingID=? FOR UPDATE',
       [bookingID]
     );
     if (bookings.length === 0) {
@@ -128,21 +130,25 @@ async function updateStatus(req, res) {
     }
     const booking = bookings[0];
 
-    if (role === 'rentee' && booking.renteeID !== profileID) {
+    // Determine which side the user is acting as
+    const side = booking.renteeID === renteeID ? 'rentee' : booking.renterID === renterID ? 'renter' : null;
+    if (!side) {
       await conn.rollback();
       return res.status(403).json({ error: 'Forbidden' });
     }
 
-    const allowed = (TRANSITIONS[role] || {})[booking.bookingStatus] || [];
+    const allowed = (TRANSITIONS[side] || {})[booking.bookingStatus] || [];
     if (!allowed.includes(newStatus)) {
       await conn.rollback();
       return res.status(409).json({ error: 'Invalid status transition' });
     }
 
-    let extraSet = '';
-    const updateParams = [newStatus];
-
-    if (role === 'admin' && newStatus === 'Approved') {
+    if (side === 'renter' && newStatus === 'Approved') {
+      // Gate: renter must have a verified identity document to approve bookings
+      if (!(await hasVerifiedId(req.user))) {
+        await conn.rollback();
+        return res.status(403).json({ error: 'Upload an identity document (KTP or SIM) and wait for verification first' });
+      }
       // Lock vehicle, then verify no other confirmed/approved/active booking overlaps
       await conn.query(
         'SELECT vehicleVIN FROM `Vehicle` WHERE vehicleVIN=? FOR UPDATE',
@@ -156,14 +162,11 @@ async function updateStatus(req, res) {
         await conn.rollback();
         return res.status(409).json({ error: 'Those dates are already booked' });
       }
-      extraSet = ', approvedByAdminID=?';
-      updateParams.push(profileID);
     }
 
-    updateParams.push(bookingID);
     await conn.query(
-      `UPDATE \`Booking\` SET bookingStatus=?${extraSet} WHERE bookingID=?`,
-      updateParams
+      'UPDATE `Booking` SET bookingStatus=? WHERE bookingID=?',
+      [newStatus, bookingID]
     );
     await conn.commit();
     res.json({ ok: true });

@@ -7,7 +7,7 @@ const VALID_STATUSES = ['Approved', 'Rejected', 'Unavailable'];
 async function listMine(req, res) {
   const [rows] = await pool.query(
     'SELECT * FROM `Vehicle` WHERE renterID=? ORDER BY vehicleCreatedAt DESC',
-    [req.user.profileID]
+    [req.user.renterID]
   );
   res.json(rows);
 }
@@ -85,7 +85,7 @@ async function createVehicle(req, res) {
 
   await pool.query(
     'INSERT INTO `Vehicle` (vehicleVIN, renterID, listingCode, vehicleMake, vehicleModel, vehicleYear, vehiclePlateNumber, vehicleType, vehicleCity, vehiclePricePerDay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [vehicleVIN, req.user.profileID, listingCode, vehicleMake, vehicleModel, vehicleYear, vehiclePlateNumber, vehicleType, vehicleCity, price]
+    [vehicleVIN, req.user.renterID, listingCode, vehicleMake, vehicleModel, vehicleYear, vehiclePlateNumber, vehicleType, vehicleCity, price]
   );
 
   res.status(201).json({ vehicleVIN, listingCode });

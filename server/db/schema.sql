@@ -166,3 +166,14 @@ CREATE TABLE `Dispute` (
     FOREIGN KEY (bookingID) REFERENCES `Booking`(bookingID),
     FOREIGN KEY (resolvedByAdminID) REFERENCES `Admin`(adminID)
 ) ENGINE=InnoDB;
+
+CREATE TABLE `Message` (
+    messageID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    bookingID INT UNSIGNED NOT NULL,
+    senderUserID INT UNSIGNED NOT NULL,
+    messageText TEXT NOT NULL,
+    messageCreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_message_booking (bookingID, messageID),
+    FOREIGN KEY (bookingID) REFERENCES `Booking`(bookingID),
+    FOREIGN KEY (senderUserID) REFERENCES `User`(userID)
+) ENGINE=InnoDB;

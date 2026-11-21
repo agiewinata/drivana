@@ -28,7 +28,7 @@ INSERT INTO Renter (renterID, userID, renterName, renterEmail, renterPhone, rent
 -- Rentees
 INSERT INTO Rentee (renteeID, userID, renteeName, renteeEmail, renteePhone, renteeAddress, renteeVerificationStatus) VALUES
 (1, 4, 'Andi Pratama', 'andi@drivana.test', '081234567892', 'Jl. Pemuda No. 10, Surabaya, Jawa Timur', 'Verified'),
-(2, 5, 'Dewi Lestari', 'dewi@drivana.test', '081234567893', 'Jl. Malioboro No. 5, Yogyakarta, DIY',    'Unverified');
+(2, 5, 'Dewi Lestari', 'dewi@drivana.test', '081234567893', 'Jl. Malioboro No. 5, Yogyakarta, DIY',    'Pending');
 
 -- Vehicles
 INSERT INTO Vehicle (vehicleVIN, renterID, listingCode, vehicleMake, vehicleModel, vehicleYear, vehiclePlateNumber, vehicleType, vehicleCity, vehiclePricePerDay, vehicleStatus) VALUES
@@ -41,6 +41,12 @@ INSERT INTO Booking (bookingID, vehicleVIN, renteeID, approvedByAdminID, booking
 (1, 'MHKA1BA1JKK000001', 1, 1, '2026-12-01', '2026-12-03', 'Confirmed',  1050000.00),
 (2, 'MHRGK5850LJ000002', 2, NULL, '2026-12-10', '2026-12-11', 'Pending',  600000.00),
 (3, 'MHKA1BA1JKK000001', 2, 1, '2026-11-01', '2026-11-02', 'Completed',  700000.00);
+
+-- Verified identity docs so the F-2 gate passes for Andi, Dewi (rentees) and Budi (renter). Sari has none (gate-negative fixture).
+INSERT INTO Document (documentID, renterID, renteeID, verifiedByAdminID, documentType, fileURL, documentVerificationStatus, verifiedAt) VALUES
+(1, NULL, 1, 1, 'KTP', '/uploads/seed-ktp-andi.jpg', 'Verified', '2026-11-01 09:00:00'),
+(2, NULL, 2, 1, 'KTP', '/uploads/seed-ktp-dewi.jpg', 'Verified', '2026-11-01 09:00:00'),
+(3, 1, NULL, 1, 'KTP', '/uploads/seed-ktp-budi.jpg', 'Verified', '2026-11-01 09:00:00');
 
 -- Payments
 INSERT INTO Payment (paymentID, bookingID, paymentAmount, paymentMethod, paymentStatus, paidAt, escrowReleaseDate) VALUES
