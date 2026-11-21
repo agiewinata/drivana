@@ -104,4 +104,15 @@ async function updateStatus(req, res) {
   res.json({ ok: true });
 }
 
-module.exports = { listMine, listPending, listApproved, getOne, getBookedDates, createVehicle, updateStatus };
+async function listAll(req, res) {
+  const sql = `
+    SELECT v.*, r.renterName
+    FROM \`Vehicle\` v
+    JOIN \`Renter\` r ON r.renterID = v.renterID
+    ORDER BY v.vehicleCreatedAt DESC
+  `;
+  const [rows] = await pool.query(sql);
+  res.json(rows);
+}
+
+module.exports = { listMine, listPending, listApproved, getOne, getBookedDates, createVehicle, updateStatus, listAll };

@@ -198,4 +198,17 @@ describe('Drivana API', () => {
     });
     assert.strictEqual(res.status, 200);
   });
+
+  test('18. GET /vehicles/all — rentee gets 403', async () => {
+    const res = await fetch(`${BASE}/vehicles/all`, { headers: { Cookie: andiCookie } });
+    assert.strictEqual(res.status, 403);
+  });
+
+  test('19. GET /vehicles/all — admin gets all vehicles including MHFAB8EM0K0000003', async () => {
+    const res = await fetch(`${BASE}/vehicles/all`, { headers: { Cookie: adminCookie } });
+    assert.strictEqual(res.status, 200);
+    const data = await res.json();
+    assert.ok(Array.isArray(data));
+    assert.ok(data.some(v => v.vehicleVIN === 'MHFAB8EM0K0000003'));
+  });
 });
