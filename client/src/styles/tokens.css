@@ -1,0 +1,46 @@
+:root {
+  color-scheme: dark;
+
+  /* Grounds & ink */
+  --ground:        #0F0D0D;
+  --ink:           #0A0A0A;
+  --soft:          #EEECE6;
+  --surface:       #161313;
+  --surface-2:     #1C1917;
+  --field:         #121010;
+
+  /* Lines */
+  --line:    rgba(238,236,230,0.10);
+  --line-2:  rgba(238,236,230,0.16);
+  --line-3:  rgba(238,236,230,0.22);
+
+  /* Text */
+  --muted:   #A8A197;
+  --faint:   #7D776E;
+
+  /* Brand accent — PRIMARY ACTION ONLY */
+  --orange:        #EF5A00;
+  --orange-hover:  #FF6A12;
+
+  /* Product states */
+  --ok:      #008573;  --ok-ink:   #45C1AB;
+  --warn:    #FFBA18;  --warn-ink: #F0B13A;
+  --err:     #D13415;  --err-ink:  #F06A4E;
+  --info:    #0D74CE;  --info-ink: #5AA1E8;
+
+  /* Radius */
+  --r-btn:  8px;
+  --r-card: 12px;
+  --r-img:  6px;
+
+  /* Motion */
+  --dur-micro:  120ms;
+  --dur-fast:   180ms;
+  --dur-base:   240ms;
+  --dur-slow:   320ms;
+  --dur-draw:   520ms;
+  --ease-out:   cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft:  cubic-bezier(0.16, 1, 0.30, 1);
+  --ease-std:   cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in:    cubic-bezier(0.4, 0, 1, 1);
+}

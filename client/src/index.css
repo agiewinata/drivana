@@ -1,0 +1,342 @@
+@import './styles/tokens.css';
+@import 'react-big-calendar/lib/css/react-big-calendar.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: var(--ground);
+    color: var(--soft);
+    font-family: 'Geist', system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.03em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+
+  select option {
+    background-color: var(--surface);
+    color: var(--soft);
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.65;
+    transition: opacity var(--dur-micro) var(--ease-std);
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .page-shell {
+    max-width: 1160px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 36px 24px 64px;
+  }
+
+  .eyebrow {
+    font-family: 'Geist Mono', ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+  }
+
+  .btn-motion {
+    transition:
+      background-color var(--dur-fast) var(--ease-std),
+      border-color     var(--dur-fast) var(--ease-std),
+      color            var(--dur-fast) var(--ease-std),
+      transform        var(--dur-micro) var(--ease-std),
+      opacity          var(--dur-fast) var(--ease-std);
+  }
+  .btn-motion:active {
+    transform: translateY(0) scale(0.985);
+  }
+  .btn-primary-lift:hover {
+    transform: translateY(-1px);
+  }
+
+  .card-interactive {
+    transition:
+      border-color var(--dur-base) var(--ease-std),
+      transform    var(--dur-base) var(--ease-out),
+      box-shadow   var(--dur-base) var(--ease-out);
+  }
+  .card-interactive:hover {
+    border-color: var(--line-2);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+  }
+
+  .car-photo img {
+    transition: transform var(--dur-slow) var(--ease-soft);
+  }
+  .car-card:hover .car-photo img {
+    transform: scale(1.035);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-family: 'Geist Mono', ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .pill-ok      { background: rgba(0, 133, 115, 0.16);   color: var(--ok-ink);   border: 1px solid rgba(0, 133, 115, 0.28); }
+  .pill-warn    { background: rgba(255, 186, 24, 0.14);  color: var(--warn-ink); border: 1px solid rgba(255, 186, 24, 0.26); }
+  .pill-err     { background: rgba(209, 52, 21, 0.15);   color: var(--err-ink);  border: 1px solid rgba(209, 52, 21, 0.28); }
+  .pill-info    { background: rgba(13, 116, 206, 0.16);  color: var(--info-ink); border: 1px solid rgba(13, 116, 206, 0.28); }
+  .pill-neutral { background: rgba(238, 236, 230, 0.06); color: var(--muted);    border: 1px solid var(--line); }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 37%, var(--surface) 63%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+    border-radius: var(--r-img);
+  }
+
+  .check-path {
+    stroke-dasharray: 30;
+    stroke-dashoffset: 30;
+    animation: draw var(--dur-draw) var(--ease-out) 120ms forwards;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  .data-table th {
+    font-family: 'Geist Mono', ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    text-align: left;
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(238, 236, 230, 0.015);
+    white-space: nowrap;
+  }
+  .data-table td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .data-table tbody tr {
+    transition: background-color var(--dur-micro) var(--ease-std);
+  }
+  .data-table tbody tr:hover td {
+    background: rgba(238, 236, 230, 0.025);
+  }
+  .data-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+}
+
+/* Unlayered so overrides beat react-big-calendar's unlayered stylesheet */
+.drivana-calendar .rbc-calendar {
+  background: transparent;
+  color: var(--soft);
+  font-family: 'Geist', system-ui, sans-serif;
+}
+.drivana-calendar .rbc-month-view {
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  overflow: hidden;
+  background: var(--surface);
+}
+.drivana-calendar .rbc-month-header {
+  border-bottom: 1px solid var(--line);
+  background: var(--field);
+}
+.drivana-calendar .rbc-header {
+  border-bottom: none;
+  padding: 9px 6px;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.drivana-calendar .rbc-header + .rbc-header {
+  border-left: 1px solid var(--line);
+}
+.drivana-calendar .rbc-month-row + .rbc-month-row {
+  border-top: 1px solid var(--line);
+}
+.drivana-calendar .rbc-row-bg {
+  right: 0;
+}
+.drivana-calendar .rbc-day-bg {
+  background: var(--surface);
+  transition: background-color var(--dur-micro) var(--ease-std);
+}
+.drivana-calendar .rbc-day-bg + .rbc-day-bg {
+  border-left: 1px solid var(--line);
+}
+.drivana-calendar .rbc-day-bg:hover {
+  background: rgba(238, 236, 230, 0.025);
+}
+.drivana-calendar .rbc-off-range-bg {
+  background: var(--field);
+}
+.drivana-calendar .rbc-today {
+  background: rgba(239, 90, 0, 0.07);
+}
+.drivana-calendar .rbc-today:hover {
+  background: rgba(239, 90, 0, 0.10);
+}
+.drivana-calendar .rbc-date-cell {
+  padding: 6px 8px 3px;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.drivana-calendar .rbc-date-cell.rbc-off-range {
+  color: var(--faint);
+  opacity: 0.55;
+}
+.drivana-calendar .rbc-date-cell.rbc-now {
+  color: var(--orange-hover);
+  font-weight: 600;
+}
+.drivana-calendar .rbc-date-cell.rbc-now > button,
+.drivana-calendar .rbc-date-cell.rbc-now > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(239, 90, 0, 0.16);
+  color: var(--orange-hover);
+}
+.drivana-calendar .rbc-row-segment {
+  padding: 1px 3px;
+}
+.drivana-calendar .rbc-event,
+.drivana-calendar .rbc-day-slot .rbc-background-event {
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: none;
+  cursor: default;
+  background: rgba(209, 52, 21, 0.16);
+  border: 1px solid rgba(209, 52, 21, 0.36);
+  color: var(--err-ink);
+}
+.drivana-calendar .rbc-event:focus {
+  outline: 1px solid var(--orange);
+  outline-offset: 1px;
+}
+.drivana-calendar .rbc-event.rbc-event-booked,
+.drivana-calendar .rbc-event.rbc-event-booked.rbc-selected {
+  background: rgba(209, 52, 21, 0.16);
+  border: 1px solid rgba(209, 52, 21, 0.36);
+  color: var(--err-ink);
+}
+.drivana-calendar .rbc-event.rbc-event-selected,
+.drivana-calendar .rbc-event.rbc-event-selected.rbc-selected {
+  background: rgba(239, 90, 0, 0.18);
+  border: 1px solid rgba(239, 90, 0, 0.48);
+  color: var(--orange-hover);
+}
+.drivana-calendar .rbc-event-continues-prior {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: none;
+}
+.drivana-calendar .rbc-event-continues-after {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+}
+.drivana-calendar .rbc-show-more {
+  background: transparent;
+  color: var(--muted);
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+}
+.drivana-calendar .rbc-show-more:hover,
+.drivana-calendar .rbc-show-more:focus {
+  color: var(--soft);
+}
+.rbc-overlay {
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-btn);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  padding: 10px;
+  color: var(--soft);
+}
+.rbc-overlay-header {
+  border-bottom: 1px solid var(--line);
+  margin: -10px -10px 8px -10px;
+  padding: 8px 10px;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.enter { animation: rise var(--dur-base) var(--ease-out) both; }
+
+@keyframes shimmer { 100% { background-position: -200% 0; } }
+
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
