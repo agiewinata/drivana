@@ -167,6 +167,21 @@ CREATE TABLE `Dispute` (
     FOREIGN KEY (resolvedByAdminID) REFERENCES `Admin`(adminID)
 ) ENGINE=InnoDB;
 
+CREATE TABLE `DisputeAttachment` (
+    attachmentID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    disputeID INT UNSIGNED NOT NULL,
+    uploadedByUserID INT UNSIGNED NOT NULL,
+    attachmentType ENUM('image','document','booking_chat','direct_chat') NOT NULL,
+    fileURL VARCHAR(255) NULL,
+    fileName VARCHAR(255) NULL,
+    mimeType VARCHAR(100) NULL,
+    chatSnapshot JSON NULL,
+    attachmentCreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_dispute_attachment (disputeID, attachmentID),
+    FOREIGN KEY (disputeID) REFERENCES `Dispute`(disputeID) ON DELETE CASCADE,
+    FOREIGN KEY (uploadedByUserID) REFERENCES `User`(userID) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE `Message` (
     messageID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     bookingID INT UNSIGNED NOT NULL,
@@ -176,4 +191,20 @@ CREATE TABLE `Message` (
     INDEX idx_message_booking (bookingID, messageID),
     FOREIGN KEY (bookingID) REFERENCES `Booking`(bookingID),
     FOREIGN KEY (senderUserID) REFERENCES `User`(userID)
+) ENGINE=InnoDB;
+
+CREATE TABLE `DirectMessage` (
+    dmID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    senderUserID INT UNSIGNED NOT NULL,
+    recipientUserID INT UNSIGNED NOT NULL,
+    vehicleVIN VARCHAR(17) NULL,
+    messageText TEXT NOT NULL,
+    isRead BOOLEAN NOT NULL DEFAULT FALSE,
+    dmCreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_dm_not_self CHECK (senderUserID <> recipientUserID),
+    INDEX idx_dm_pair (senderUserID, recipientUserID, dmID),
+    INDEX idx_dm_recipient_unread (recipientUserID, isRead),
+    FOREIGN KEY (senderUserID) REFERENCES `User`(userID) ON DELETE CASCADE,
+    FOREIGN KEY (recipientUserID) REFERENCES `User`(userID) ON DELETE CASCADE,
+    FOREIGN KEY (vehicleVIN) REFERENCES `Vehicle`(vehicleVIN) ON DELETE SET NULL
 ) ENGINE=InnoDB;

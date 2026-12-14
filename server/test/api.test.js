@@ -324,4 +324,170 @@ describe('Drivana API', () => {
     const body = await res.json();
     assert.ok(Array.isArray(body) && body.length >= 2, 'should have at least 2 messages');
   });
+
+  test('30. GET /messages/users searches other users and excludes self', async () => {
+    const res = await fetch(`${BASE}/messages/users?q=Budi`, {
+      headers: { Cookie: andiCookie },
+    });
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.ok(Array.isArray(body) && body.some(u => u.userID === 2));
+    assert.ok(!body.some(u => u.userID === 4));
+  });
+
+  test('31. POST /messages/with/:self → 400 (cannot message yourself)', async () => {
+    const res = await fetch(`${BASE}/messages/with/4`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: andiCookie },
+      body: JSON.stringify({ text: 'Talking to myself' }),
+    });
+    assert.strictEqual(res.status, 400);
+  });
+
+  test('32. Andi sends DM to Budi with vehicleVIN → 201', async () => {
+    const res = await fetch(`${BASE}/messages/with/2`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: andiCookie },
+      body: JSON.stringify({ text: 'Is the Avanza available this weekend?', vehicleVIN: 'MHKA1BA1JKK000001' }),
+    });
+    assert.strictEqual(res.status, 201);
+    const body = await res.json();
+    assert.ok(body.dmID > 0);
+    assert.strictEqual(body.vehicleVIN, 'MHKA1BA1JKK000001');
+  });
+
+  test('33. Budi unread count >= 1 and conversations list includes Andi', async () => {
+    const countRes = await fetch(`${BASE}/messages/unread-count`, { headers: { Cookie: budiCookie } });
+    assert.strictEqual(countRes.status, 200);
+    const { unreadCount } = await countRes.json();
+    assert.ok(unreadCount >= 1);
+
+    const convRes = await fetch(`${BASE}/messages/conversations`, { headers: { Cookie: budiCookie } });
+    assert.strictEqual(convRes.status, 200);
+    const convs = await convRes.json();
+    const withAndi = convs.find(c => c.otherUserID === 4);
+    assert.ok(withAndi, 'conversation with Andi should appear');
+    assert.ok(withAndi.unreadCount >= 1);
+  });
+
+  test('34. Budi reads thread with Andi → marks messages read, unread drops to 0', async () => {
+    const threadRes = await fetch(`${BASE}/messages/with/4`, { headers: { Cookie: budiCookie } });
+    assert.strictEqual(threadRes.status, 200);
+    const body = await threadRes.json();
+    assert.strictEqual(body.otherUser.userID, 4);
+    assert.ok(body.messages.some(m => m.messageText.includes('Avanza')));
+
+    const countRes = await fetch(`${BASE}/messages/unread-count`, { headers: { Cookie: budiCookie } });
+    const { unreadCount } = await countRes.json();
+    assert.strictEqual(unreadCount, 0);
+  });
+
+  test('35. Budi replies to Andi → 201, Andi sees both messages in thread', async () => {
+    const replyRes = await fetch(`${BASE}/messages/with/4`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: budiCookie },
+      body: JSON.stringify({ text: 'Yes, it is ready for pickup!' }),
+    });
+    assert.strictEqual(replyRes.status, 201);
+
+    const threadRes = await fetch(`${BASE}/messages/with/2`, { headers: { Cookie: andiCookie } });
+    assert.strictEqual(threadRes.status, 200);
+    const body = await threadRes.json();
+    assert.ok(body.messages.length >= 2);
+  });
+
+  let createdDisputeID;
+
+  test('36. POST /disputes with short description → 400', async () => {
+    const res = await fetch(`${BASE}/disputes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: andiCookie },
+      body: JSON.stringify({ bookingID: andiBookingID, description: 'Too short' }),
+    });
+    assert.strictEqual(res.status, 400);
+  });
+
+  test('37. Dewi (third party) raises dispute on Andi\'s booking → 403', async () => {
+    const res = await fetch(`${BASE}/disputes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: dewiCookie },
+      body: JSON.stringify({ bookingID: andiBookingID, description: 'I am not part of this booking.' }),
+    });
+    assert.strictEqual(res.status, 403);
+  });
+
+  test('38. Andi raises dispute on Completed booking with chat + file attachment → 201', async () => {
+    const fd = new FormData();
+    fd.append('bookingID', String(andiBookingID));
+    fd.append('description', 'Vehicle AC stopped working halfway through the trip.');
+    fd.append('includeBookingChat', 'true');
+    fd.append('includeDirectChat', 'true');
+    fd.append('files', new Blob(['receipt-notes'], { type: 'text/plain' }), 'repair-note.txt');
+
+    const res = await fetch(`${BASE}/disputes`, {
+      method: 'POST',
+      headers: { Cookie: andiCookie },
+      body: fd,
+    });
+    assert.strictEqual(res.status, 201);
+    const body = await res.json();
+    assert.ok(body.disputeID > 0);
+    assert.strictEqual(body.raisedBy, 'Rentee');
+    assert.strictEqual(body.disputeStatus, 'Open');
+    assert.ok(Array.isArray(body.attachments));
+    assert.ok(body.attachments.some(a => a.attachmentType === 'document' && a.fileName === 'repair-note.txt'));
+    assert.ok(body.attachments.some(a => a.attachmentType === 'booking_chat' && a.chatSnapshot.length >= 2));
+    assert.ok(body.attachments.some(a => a.attachmentType === 'direct_chat' && a.chatSnapshot.length >= 2));
+    createdDisputeID = body.disputeID;
+  });
+
+  test('39. Duplicate open dispute on same booking → 409', async () => {
+    const res = await fetch(`${BASE}/disputes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: budiCookie },
+      body: JSON.stringify({ bookingID: andiBookingID, description: 'Duplicate dispute attempt on the same booking.' }),
+    });
+    assert.strictEqual(res.status, 409);
+  });
+
+  test('40. Budi attaches follow-up evidence to open dispute → 201', async () => {
+    const fd = new FormData();
+    fd.append('files', new Blob(['service-log'], { type: 'text/plain' }), 'ac-check.txt');
+    const res = await fetch(`${BASE}/disputes/${createdDisputeID}/attachments`, {
+      method: 'POST',
+      headers: { Cookie: budiCookie },
+      body: fd,
+    });
+    assert.strictEqual(res.status, 201);
+    const body = await res.json();
+    assert.strictEqual(body.attachments.length, 1);
+    assert.strictEqual(body.attachments[0].fileName, 'ac-check.txt');
+  });
+
+  test('41. Non-admin tries to resolve dispute → 403', async () => {
+    const res = await fetch(`${BASE}/disputes/${createdDisputeID}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: budiCookie },
+      body: JSON.stringify({ status: 'Resolved' }),
+    });
+    assert.strictEqual(res.status, 403);
+  });
+
+  test('42. Admin resolves dispute → 200 and GET /disputes returns Resolved + attachments', async () => {
+    const res = await fetch(`${BASE}/disputes/${createdDisputeID}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ status: 'Resolved' }),
+    });
+    assert.strictEqual(res.status, 200);
+
+    const listRes = await fetch(`${BASE}/disputes`, { headers: { Cookie: andiCookie } });
+    assert.strictEqual(listRes.status, 200);
+    const rows = await listRes.json();
+    const found = rows.find(d => d.disputeID === createdDisputeID);
+    assert.ok(found, 'dispute should appear in user disputes list');
+    assert.strictEqual(found.disputeStatus, 'Resolved');
+    assert.ok(found.resolvedByAdminID > 0);
+    assert.ok(found.attachments.length >= 4);
+  });
 });

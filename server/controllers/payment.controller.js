@@ -51,17 +51,30 @@ async function list(req, res) {
     `SELECT p.paymentID, p.bookingID, p.paymentAmount, p.paymentMethod, p.paymentStatus,
             p.paidAt, p.escrowReleaseDate,
             b.bookingStatus, b.bookingStartDate, b.bookingEndDate,
-            v.vehicleMake, v.vehicleModel
+            v.vehicleMake, v.vehicleModel,
+            (SELECT COUNT(*) FROM \`Dispute\` d WHERE d.bookingID = p.bookingID AND d.disputeStatus = 'Open') AS openDisputeCount
      FROM \`Payment\` p
      JOIN \`Booking\` b ON b.bookingID = p.bookingID
      JOIN \`Vehicle\` v ON v.vehicleVIN = b.vehicleVIN
      ORDER BY p.paidAt DESC`
   );
-  res.json(rows);
+  res.json(rows.map(r => ({ ...r, openDisputeCount: Number(r.openDisputeCount) })));
 }
 
 async function release(req, res) {
   const paymentID = req.params.id;
+  const [openDisputes] = await pool.query(
+    `SELECT d.disputeID
+     FROM \`Payment\` p
+     JOIN \`Dispute\` d ON d.bookingID = p.bookingID
+     WHERE p.paymentID = ? AND d.disputeStatus = 'Open'
+     LIMIT 1`,
+    [paymentID]
+  );
+  if (openDisputes.length > 0) {
+    return res.status(409).json({ error: 'Cannot release payment while an open dispute exists for this booking' });
+  }
+
   // Single-statement release per Global Constraints (verbatim)
   const [result] = await pool.query(
     `UPDATE \`Payment\` p

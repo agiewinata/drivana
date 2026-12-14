@@ -29,7 +29,7 @@ async function listApproved(req, res) {
 async function getOne(req, res) {
   const vin = req.params.vin.toUpperCase();
   const [rows] = await pool.query(
-    'SELECT v.*, r.renterName FROM `Vehicle` v JOIN `Renter` r ON r.renterID=v.renterID WHERE v.vehicleVIN=? AND v.vehicleStatus=\'Approved\'',
+    'SELECT v.*, r.renterName, r.userID AS renterUserID FROM `Vehicle` v JOIN `Renter` r ON r.renterID=v.renterID WHERE v.vehicleVIN=? AND v.vehicleStatus=\'Approved\'',
     [vin]
   );
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
